@@ -965,6 +965,7 @@ class MainViewModel(
 
         fun StartTab.toDestination(): Destination = when (this) {
             StartTab.HOME -> Destination.HOME
+            StartTab.RECENTS -> Destination.RECENTS
             StartTab.CONTACTS -> Destination.CONTACTS
             StartTab.FAVORITES -> Destination.FAVORITES
         }

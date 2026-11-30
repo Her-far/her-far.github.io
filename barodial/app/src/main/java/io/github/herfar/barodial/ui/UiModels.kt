@@ -10,7 +10,7 @@ import io.github.herfar.barodial.data.recordings.CallRecording
 import io.github.herfar.barodial.data.search.SearchResult
 
 /** 하단 탭 (좌우 스와이프 순서와 같다) */
-enum class Destination { HOME, CONTACTS, RECENTS, FAVORITES }
+enum class Destination { HOME, RECENTS, CONTACTS, FAVORITES }
 
 /**
  * 탭 위에 쌓이는 화면. 접힌 화면에서는 전체 화면, 펼친 화면에서는 오른쪽 창에 표시된다.

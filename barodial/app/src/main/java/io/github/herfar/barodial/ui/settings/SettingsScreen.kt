@@ -3,6 +3,7 @@ package io.github.herfar.barodial.ui.settings
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -131,6 +132,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_start_tab),
                         options = listOf(
                             StartTab.HOME to stringResource(R.string.tab_home),
+                            StartTab.RECENTS to stringResource(R.string.tab_recents),
                             StartTab.CONTACTS to stringResource(R.string.tab_contacts),
                             StartTab.FAVORITES to stringResource(R.string.tab_favorites),
                         ),
@@ -144,8 +146,8 @@ fun SettingsScreen(
                     SwitchRow(
                         title = stringResource(R.string.settings_results_near_bar),
                         subtitle = stringResource(R.string.settings_results_near_bar_desc),
-                        checked = settings.resultsNearSearchBar,
-                        onChange = { v -> actions.update { it.copy(resultsNearSearchBar = v) } },
+                        checked = settings.historyNearSearchBar,
+                        onChange = { v -> actions.update { it.copy(historyNearSearchBar = v) } },
                     )
                 }
                 item("clearAfterCall") {
@@ -415,13 +417,21 @@ private fun InfoRow(title: String, body: String) {
 private fun <T> ChoiceRow(title: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 8.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, (value, label) ->
-                SegmentedButton(
-                    selected = value == selected,
-                    onClick = { onSelect(value) },
-                    shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                ) { Text(label, maxLines = 1) }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 접힌 폴드에서도 네 가지 시작 화면의 이름과 선택 표시가 잘리지 않게 한다.
+            val columns = if (options.size == 4 && maxWidth < 440.dp) 2 else options.size
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.chunked(columns).forEach { row ->
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        row.forEachIndexed { i, (value, label) ->
+                            SegmentedButton(
+                                selected = value == selected,
+                                onClick = { onSelect(value) },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = row.size),
+                            ) { Text(label) }
+                        }
+                    }
+                }
             }
         }
     }

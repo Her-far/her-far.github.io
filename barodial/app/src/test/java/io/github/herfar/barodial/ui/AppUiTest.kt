@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -57,9 +59,12 @@ import io.github.herfar.barodial.testing.Harness
 import io.github.herfar.barodial.testing.InMemorySettingsRepository
 import io.github.herfar.barodial.testing.KakaoSamples
 import io.github.herfar.barodial.data.places.HttpResult
+import io.github.herfar.barodial.data.settings.StartTab
 import io.github.herfar.barodial.data.settings.AppSettings
 import io.github.herfar.barodial.testing.TestContacts
+import io.github.herfar.barodial.ui.search.OnlineSearchUi
 import io.github.herfar.barodial.ui.theme.BaroDialTheme
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -114,7 +119,7 @@ class AppUiTest {
     fun searchBarStaysAtTheSameBottomPositionOnEveryTab() {
         show(Harness(app))
         val root = rule.onRoot().getBoundsInRoot()
-        val positions = listOf("tab_HOME", "tab_CONTACTS", "tab_RECENTS", "tab_FAVORITES").map { tab ->
+        val positions = listOf("tab_HOME", "tab_RECENTS", "tab_CONTACTS", "tab_FAVORITES").map { tab ->
             rule.onNodeWithTag(tab).performClick()
             rule.waitForIdle()
             rule.onNodeWithTag("searchBar").assertIsDisplayed()
@@ -298,11 +303,26 @@ class AppUiTest {
     }
 
     @Test
+    fun settingsCanSelectRecentsForNextLaunch() {
+        val settings = InMemorySettingsRepository()
+        var h by mutableStateOf(Harness(app, settings = settings))
+        rule.setContent { key(h) { BaroDialTheme(dynamicColor = false) { BaroDialApp(h.viewModel, h.launcher) } } }
+        rule.onNodeWithTag("settingsButton").performClick()
+        rule.onNodeWithTag("settingsList").performScrollToNode(hasText("최근기록"))
+        rule.onNodeWithText("최근기록").performClick()
+        rule.waitUntil(3_000) { settings.current.value.startTab == StartTab.RECENTS }
+        rule.runOnIdle { h = Harness(app, settings = settings) }
+        settlePager()
+        rule.onNodeWithTag("tab_RECENTS").assertIsSelected()
+        rule.onNodeWithTag("recentsExplanation").assertIsDisplayed()
+    }
+
+    @Test
     fun bottomMenuOrderAndSwipeBetweenTabs() {
         val h = Harness(app)
         show(h)
-        val lefts = listOf("tab_HOME", "tab_CONTACTS", "tab_RECENTS", "tab_FAVORITES").map { rule.onNodeWithTag(it).getBoundsInRoot().left }
-        assertEquals("하단 메뉴 순서: 홈 · 연락처 · 최근기록 · 즐겨찾기", lefts.sorted(), lefts)
+        val lefts = listOf("tab_HOME", "tab_RECENTS", "tab_CONTACTS", "tab_FAVORITES").map { rule.onNodeWithTag(it).getBoundsInRoot().left }
+        assertEquals("하단 메뉴 순서: 홈 · 최근기록 · 연락처 · 즐겨찾기", lefts.sorted(), lefts)
 
         val order = mutableListOf(h.viewModel.destination)
         repeat(3) { i ->
@@ -311,11 +331,11 @@ class AppUiTest {
             assertTrue("${i + 1}번째 스와이프 후에도 ${order.last()} 그대로", h.viewModel.destination != order.last())
             order += h.viewModel.destination
         }
-        assertEquals(listOf(Destination.HOME, Destination.CONTACTS, Destination.RECENTS, Destination.FAVORITES), order)
+        assertEquals(listOf(Destination.HOME, Destination.RECENTS, Destination.CONTACTS, Destination.FAVORITES), order)
 
         rule.onNodeWithTag("tabPager").performTouchInput { swipeRight() }
         settlePager()
-        assertEquals(Destination.RECENTS, h.viewModel.destination)
+        assertEquals(Destination.CONTACTS, h.viewModel.destination)
         // 하단 메뉴를 눌러도 같은 페이지로 넘어간다
         rule.onNodeWithTag("tab_HOME").performClick()
         settlePager()
@@ -625,8 +645,9 @@ class AppUiTest {
         waitForTag("contactResult_${TestContacts.KEPCO.id}")
         waitForTag("place_k1")
         rule.onNodeWithTag("localHeader").assertExists()
-        scrollToTag("onlineHeader")
-        rule.onNodeWithTag("onlineHeader").assertIsDisplayed()
+        val contact = rule.onNodeWithTag("contactResult_${TestContacts.KEPCO.id}").assertIsDisplayed()
+        val online = rule.onNodeWithTag("onlineHeader").assertIsDisplayed()
+        assertTrue(contact.getBoundsInRoot().bottom <= online.getBoundsInRoot().top)
 
         // 같은 이름 두 곳은 지역으로 구분
         scrollToTag("place_k1")
@@ -652,7 +673,8 @@ class AppUiTest {
         show(h)
         searchFor("전기공사협회")
         waitForTag("place_e1")
-        rule.onNodeWithTag("localNone").assertExists() // 연락처에는 없음
+        rule.onNodeWithTag("localHeader").assertDoesNotExist()
+        rule.onNodeWithTag("place_e1").assertIsDisplayed()
         for (id in listOf("e1", "e2", "e3")) {
             scrollToTag("place_$id")
             rule.onNodeWithTag("placeCall_$id").assertIsEnabled()
@@ -667,6 +689,66 @@ class AppUiTest {
         rule.onNodeWithTag("placeMap_e4").performClick()
         rule.waitForIdle()
         assertEquals("http://place.map.kakao.com/e4", startedActivity()?.data.toString())
+    }
+
+    @Test
+    fun latePlaceResultsLeaveAssociationContactsAtTheirReadingPosition() {
+        val h = onlineHarness()
+        val contacts = (1..20).map { n ->
+            TestContacts.contact(n.toLong(), "협회 담당자 %02d".format(n), TestContacts.phone("123"), organization = "전기공사협회")
+        }
+        h.contacts.set(FakeContactsRepository.ready(contacts).state.value)
+        val response = CompletableDeferred<HttpResult>()
+        h.placeTransport.handler = { response.await() }
+        show(h)
+        searchFor("전기공사협회")
+        waitForTag("contactResult_1")
+        rule.onNodeWithTag("localHeader").assertIsDisplayed()
+        scrollToTag("contactResult_12")
+        val contact = rule.onNodeWithTag("contactResult_12").assertIsDisplayed()
+        val before = contact.getBoundsInRoot().top
+
+        response.complete(HttpResult(200, KakaoSamples.ELECTRIC_ASSOCIATION))
+        rule.waitUntil(5_000) { h.viewModel.onlineUi.value is OnlineSearchUi.Results }
+        rule.waitForIdle()
+        assertEquals(before, contact.getBoundsInRoot().top)
+        scrollToTag("place_e1")
+        rule.onNodeWithTag("place_e1").assertIsDisplayed()
+    }
+
+    @Test
+    fun longPlaceSearchStartsAtTopKeepsPositionOnMoreAndResetsForNextQuery() {
+        val h = onlineHarness()
+        val hospitals = (1..15).map { n ->
+            KakaoSamples.Doc("h$n", if (n == 1) "검단탑병원" else "검단탑 의원 $n", "", "예시로 $n")
+        }
+        h.placeTransport.handler = { url ->
+            val uri = Uri.parse(url)
+            val page = when {
+                uri.getQueryParameter("query") == "한국전력공사" -> KakaoSamples.KEPCO
+                uri.getQueryParameter("page") == "2" ->
+                    KakaoSamples.page(KakaoSamples.Doc("h16", "검단탑 의원 16", "", "예시로 16"))
+                else -> KakaoSamples.page(*hospitals.toTypedArray(), isEnd = false, total = 16)
+            }
+            HttpResult(200, page)
+        }
+        show(h)
+        searchFor("검단탑")
+        waitForTag("place_h1")
+        rule.onNodeWithTag("onlineHeader").assertIsDisplayed()
+        rule.onNodeWithTag("place_h1").assertIsDisplayed()
+
+        scrollToTag("onlineLoadMore")
+        val last = rule.onNodeWithTag("place_h15").assertIsDisplayed()
+        val before = last.getBoundsInRoot().top
+        rule.onNodeWithTag("onlineLoadMore").performClick()
+        waitForTag("place_h16")
+        assertEquals(before, last.getBoundsInRoot().top)
+
+        rule.onNodeWithTag("searchField").performTextReplacement("한국전력공사")
+        waitForTag("place_k1")
+        rule.onNodeWithTag("localHeader").assertIsDisplayed()
+        rule.onNodeWithTag("contactResult_${TestContacts.KEPCO.id}").assertIsDisplayed()
     }
 
     @Test

@@ -49,14 +49,14 @@ class DataStoreRepositoriesTest {
         withStore(file) { store ->
             val repo = DataStoreSettingsRepository(store)
             assertEquals(ThemeMode.SYSTEM, repo.settings.first().themeMode)
-            repo.update { it.copy(themeMode = ThemeMode.DARK, directCall = true, startTab = StartTab.CONTACTS, resultsNearSearchBar = false) }
+            repo.update { it.copy(themeMode = ThemeMode.DARK, directCall = true, startTab = StartTab.RECENTS, historyNearSearchBar = false) }
         }
         withStore(file) { store ->
             val s = DataStoreSettingsRepository(store).settings.first()
             assertEquals(ThemeMode.DARK, s.themeMode)
             assertTrue(s.directCall)
-            assertEquals(StartTab.CONTACTS, s.startTab)
-            assertEquals(false, s.resultsNearSearchBar)
+            assertEquals(StartTab.RECENTS, s.startTab)
+            assertEquals(false, s.historyNearSearchBar)
         }
     }
 

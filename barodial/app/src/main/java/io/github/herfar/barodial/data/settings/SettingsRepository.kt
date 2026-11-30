@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.map
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** 앱을 열었을 때 처음 보여줄 탭 */
-enum class StartTab { HOME, CONTACTS, FAVORITES }
+enum class StartTab { HOME, RECENTS, CONTACTS, FAVORITES }
 
 /** 카카오 로컬 API 연결 방식 */
 enum class PlaceApiMode {
@@ -27,8 +27,8 @@ data class AppSettings(
     val dynamicColor: Boolean = true,
     /** 실험적: CALL_PHONE 권한으로 ACTION_CALL 원터치 발신. 기본값은 끔(ACTION_DIAL). */
     val directCall: Boolean = false,
-    /** 검색 결과 중 가장 관련 높은 항목을 하단 검색창 바로 위에 표시 */
-    val resultsNearSearchBar: Boolean = true,
+    /** 검색어를 입력하기 전 최근 검색 기록을 하단 검색창 쪽에 표시 */
+    val historyNearSearchBar: Boolean = true,
     val showSystemFavorites: Boolean = true,
     val saveSearchHistory: Boolean = true,
     val clearSearchAfterCall: Boolean = true,
@@ -90,7 +90,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
             prefs[Keys.THEME] = next.themeMode.name
             prefs[Keys.DYNAMIC] = next.dynamicColor
             prefs[Keys.DIRECT_CALL] = next.directCall
-            prefs[Keys.NEAR_BAR] = next.resultsNearSearchBar
+            prefs[Keys.NEAR_BAR] = next.historyNearSearchBar
             prefs[Keys.SYSTEM_FAVORITES] = next.showSystemFavorites
             prefs[Keys.SAVE_HISTORY] = next.saveSearchHistory
             prefs[Keys.CLEAR_AFTER_CALL] = next.clearSearchAfterCall
@@ -112,7 +112,7 @@ class DataStoreSettingsRepository(private val dataStore: DataStore<Preferences>)
             themeMode = this[Keys.THEME]?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } } ?: d.themeMode,
             dynamicColor = this[Keys.DYNAMIC] ?: d.dynamicColor,
             directCall = this[Keys.DIRECT_CALL] ?: d.directCall,
-            resultsNearSearchBar = this[Keys.NEAR_BAR] ?: d.resultsNearSearchBar,
+            historyNearSearchBar = this[Keys.NEAR_BAR] ?: d.historyNearSearchBar,
             showSystemFavorites = this[Keys.SYSTEM_FAVORITES] ?: d.showSystemFavorites,
             saveSearchHistory = this[Keys.SAVE_HISTORY] ?: d.saveSearchHistory,
             clearSearchAfterCall = this[Keys.CLEAR_AFTER_CALL] ?: d.clearSearchAfterCall,

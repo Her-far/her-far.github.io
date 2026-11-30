@@ -13,8 +13,8 @@ android {
         minSdk = 29
         // Galaxy Z Fold7 출시 OS(Android 16, API 36) 기준
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

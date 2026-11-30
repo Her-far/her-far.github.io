@@ -108,6 +108,7 @@ import io.github.herfar.barodial.ui.settings.OnlineSetupActions
 import io.github.herfar.barodial.ui.settings.RecordingDiagnosticsScreen
 import io.github.herfar.barodial.ui.settings.SettingsActions
 import io.github.herfar.barodial.ui.settings.SettingsScreen
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /** 이 너비 이상이면 펼친 화면 레이아웃(목록 + 오른쪽 창)을 쓴다. */
@@ -295,7 +296,8 @@ private fun MainPane(vm: MainViewModel, expanded: Boolean) {
     // 탭 ↔ 좌우 스와이프 동기화
     val pagerState = rememberPagerState(initialPage = vm.destination.ordinal) { Destination.entries.size }
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { vm.onPageSettled(Destination.entries[it]) }
+        // 처음에는 저장된 탭 이름이나 시작 화면 설정을 따른다. 복원된 페이지 번호는 이전 탭 순서일 수 있다.
+        snapshotFlow { pagerState.settledPage }.drop(1).collect { vm.onPageSettled(Destination.entries[it]) }
     }
     LaunchedEffect(vm.destination) {
         val target = vm.destination.ordinal
@@ -414,7 +416,7 @@ private fun MainPane(vm: MainViewModel, expanded: Boolean) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     SearchResults(
                         state = search,
-                        nearSearchBar = settings.resultsNearSearchBar,
+                        historyNearSearchBar = settings.historyNearSearchBar,
                         actions = searchActions,
                         online = online,
                         nearbySelected = nearbySelected,

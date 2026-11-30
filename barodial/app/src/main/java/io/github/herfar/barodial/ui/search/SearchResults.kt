@@ -16,7 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,17 +67,13 @@ class SearchActions(
 )
 
 /**
- * 검색 결과 목록.
- * [nearSearchBar] 가 true 면 가장 관련 높은 결과가 맨 아래(검색창 바로 위)에 온다.
- * 한 손으로 쥐었을 때 엄지가 닿는 위치에 첫 번째 결과가 놓이도록 한 설계다.
- *
- * 온라인 검색([online])이 있으면 '내 연락처' 영역과 '온라인 검색 · 카카오맵' 영역으로 나눠 보여 준다.
- * 연락처 결과는 입력 즉시, 온라인 결과는 입력이 멈춘 뒤 따로 채워진다.
+ * 검색어를 입력하면 내 연락처, 온라인 상호 순으로 위에서부터 표시한다.
+ * 검색어가 비어 있을 때만 [historyNearSearchBar] 설정에 따라 최근 기록을 아래에 배치한다.
  */
 @Composable
 fun SearchResults(
     state: SearchUiState,
-    nearSearchBar: Boolean,
+    historyNearSearchBar: Boolean,
     actions: SearchActions,
     modifier: Modifier = Modifier,
     online: OnlineSearchUi = OnlineSearchUi.Hidden,
@@ -93,14 +89,14 @@ fun SearchResults(
             }
         }
     }
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.query) {
-        if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
-    }
-
-    val onlineVisible = onlineActions != null && online != OnlineSearchUi.Hidden && state.query.isNotEmpty()
-    if (state.rows.isEmpty() && !onlineVisible) {
-        Box(modifier.fillMaxSize(), contentAlignment = if (nearSearchBar) Alignment.BottomCenter else Alignment.TopCenter) {
+    // 검색어가 바뀌면 첫 줄에서 시작하고, 같은 검색어의 온라인 응답과 추가 페이지는 읽던 위치를 유지한다.
+    val listState = key(state.query) { rememberLazyListState() }
+    val reverseHistory = state.query.isEmpty() && historyNearSearchBar
+    val onlineRows = if (onlineActions != null && state.query.isNotEmpty()) {
+        onlineEntries(online, nearbySelected, onlineActions)
+    } else emptyList()
+    if (state.rows.isEmpty() && onlineRows.isEmpty()) {
+        Box(modifier.fillMaxSize(), contentAlignment = if (reverseHistory) Alignment.BottomCenter else Alignment.TopCenter) {
             EmptyMessage(
                 text = if (state.query.isEmpty()) {
                     stringResource(R.string.search_empty_history)
@@ -116,26 +112,18 @@ fun SearchResults(
 
     LazyColumn(
         state = listState,
-        reverseLayout = nearSearchBar,
+        reverseLayout = reverseHistory,
         modifier = modifier
             .fillMaxSize()
             .nestedScroll(hideKeyboardOnScroll)
             .testTag("searchResults"),
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
-        // 화면 위→아래 읽는 순서: [내 연락처 머리글] [연락처 결과…] [온라인 영역…]
-        // 검색창 가까이 배치(reverseLayout)일 때는 목록 순서가 아래→위이므로, 머리글은 결과 뒤에 넣고 온라인 영역은 뒤집는다.
-        val localHeader: ResultEntry? = when {
-            !onlineVisible -> null
-            state.rows.isEmpty() -> "local:none" to {
-                LocalSectionHeader(stringResource(R.string.online_local_none, state.query), "localNone")
-            }
-            else -> "local:header" to {
+        if (onlineRows.isNotEmpty() && state.contactResultCount > 0) {
+            item("local:header") {
                 LocalSectionHeader(stringResource(R.string.online_local_section_title), "localHeader")
             }
         }
-        val onlineList = if (onlineVisible) onlineEntries(online, nearbySelected, onlineActions!!) else emptyList()
-        if (!nearSearchBar && localHeader != null) item(localHeader.first) { localHeader.second() }
         items(state.rows, key = { it.key }) { row ->
             when (row) {
                 is SearchRow.DialNumber -> DialNumberRow(row, actions)
@@ -151,9 +139,7 @@ fun SearchResults(
                 SearchRow.ContactsPermissionHint -> ContactsPermissionCard(onAllow = actions.requestContactsPermission)
             }
         }
-        if (nearSearchBar && localHeader != null) item(localHeader.first) { localHeader.second() }
-        val ordered = if (nearSearchBar) onlineList.asReversed() else onlineList
-        items(ordered, key = { it.first }) { it.second() }
+        items(onlineRows, key = { it.first }) { it.second() }
     }
 }
 
